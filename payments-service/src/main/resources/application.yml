@@ -1,0 +1,17 @@
+server:
+  port: ${PAYMENTS_PORT:8081}
+
+spring:
+  application:
+    name: payments-service
+  datasource:
+    url: jdbc:postgresql://${PAYMENTS_DB_HOST:localhost}:${PAYMENTS_DB_PORT:5433}/${PAYMENTS_DB_NAME:payments}
+    username: ${PAYMENTS_DB_USER:payments}
+    password: ${PAYMENTS_DB_PASSWORD:payments}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+payments:
+  supported-currencies: USD,EUR,GBP,INR
