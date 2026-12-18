@@ -1,0 +1,19 @@
+target/
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# local env, never commit
+.env
+
+# pact files are build output; the broker is the source of truth
+**/target/pacts/
+
+.DS_Store
