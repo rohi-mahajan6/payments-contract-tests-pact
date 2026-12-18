@@ -11,12 +11,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -231,8 +234,9 @@ class PaymentsApiIntegrationTest {
                 }
             }
 
-            assertThat(codes).as("status codes").filteredOn(code -> code == 201).hasSize(1);
-            assertThat(codes).as("status codes").filteredOn(code -> code == 200).hasSize(requests - 1);
+            Map<Integer, Long> tally = codes.stream()
+                    .collect(Collectors.groupingBy(code -> code, TreeMap::new, Collectors.counting()));
+            assertThat(tally).as("status code -> count").isEqualTo(Map.of(201, 1L, 200, (long) requests - 1));
             assertThat(ids).as("payment ids returned").hasSize(1);
             assertThat(jdbc.queryForObject(
                     "SELECT count(*) FROM payments WHERE order_id = 'ORD-RACE'", Integer.class)).isEqualTo(1);
