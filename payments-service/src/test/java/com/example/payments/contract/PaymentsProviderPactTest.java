@@ -75,6 +75,16 @@ class PaymentsProviderPactTest {
                 """, Timestamp.from(Instant.parse("2026-01-15T10:00:00Z")));
     }
 
+    /** Used by both the identical-retry (200) and the different-amount (409) interactions. */
+    @State("payment 2001 exists for order ORD-2001 with amount 10.10 USD")
+    void payment2001ExistsForOrder2001() {
+        jdbc.update("DELETE FROM payments WHERE id = 2001 OR order_id = 'ORD-2001'");
+        jdbc.update("""
+                INSERT INTO payments (id, order_id, amount, currency, status, created_at)
+                VALUES (2001, 'ORD-2001', 10.10, 'USD', 'PENDING', ?)
+                """, Timestamp.from(Instant.parse("2026-01-15T10:00:00Z")));
+    }
+
     @State("no payment 999")
     void noPayment999() {
         jdbc.update("DELETE FROM payments WHERE id = 999");
