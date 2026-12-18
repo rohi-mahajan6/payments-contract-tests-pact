@@ -26,5 +26,22 @@
         <pact.version>4.7.7</pact.version>
         <!-- Pact JVM 4.7.x is built on Kotlin 2.3; Boot 3.5 would otherwise pin kotlin-stdlib to 1.9 -->
         <kotlin.version>2.3.21</kotlin.version>
+        <!-- JUnit tag expression. Default runs unit tests only; pact and integration suites need Docker.
+             Override with -Dtest.groups=pact or -Dtest.groups=integration -->
+        <test.groups>!pact &amp; !integration</test.groups>
     </properties>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <groups>${test.groups}</groups>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>
