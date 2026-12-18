@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,25 +29,48 @@ public class PaymentService {
     }
 
     /**
-     * Creates a PENDING payment. A second create for the same orderId is rejected with
-     * {@link DuplicateOrderException}, also when two requests race: the unique index decides.
+     * Creates a PENDING payment, once per orderId.
+     * <ul>
+     *   <li>No payment for the order yet: store one, {@code created = true}.</li>
+     *   <li>Same orderId, amount and currency as the stored one: a retry. Return the stored
+     *       payment, {@code created = false}, and store nothing.</li>
+     *   <li>Same orderId, different amount or currency: {@link OrderConflictException}.</li>
+     * </ul>
+     * Concurrent creates for one order race on the unique index; the losers read the
+     * winner's row and get the same answer as a later retry would.
      */
-    public Payment create(String orderId, BigDecimal amount, String currency) {
+    public CreateResult create(String orderId, BigDecimal amount, String currency) {
         validate(amount, currency);
+        BigDecimal scaledAmount = amount.setScale(2);
+
+        Optional<Payment> existing = repository.findByOrderId(orderId);
+        if (existing.isPresent()) {
+            return new CreateResult(sameRequestOrConflict(existing.get(), scaledAmount, currency), false);
+        }
+
         Payment payment = new Payment(
                 orderId,
-                amount.setScale(2),
+                scaledAmount,
                 currency,
                 PaymentStatus.PENDING,
                 Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
         try {
-            return repository.saveAndFlush(payment);
+            return new CreateResult(repository.saveAndFlush(payment), true);
         } catch (DataIntegrityViolationException e) {
-            if (isOrderIdConflict(e)) {
-                throw new DuplicateOrderException(orderId);
+            if (!isOrderIdConflict(e)) {
+                throw e;
             }
-            throw e;
+            // another request stored this order between our read and our insert
+            Payment winner = repository.findByOrderId(orderId).orElseThrow(() -> e);
+            return new CreateResult(sameRequestOrConflict(winner, scaledAmount, currency), false);
         }
+    }
+
+    private static Payment sameRequestOrConflict(Payment existing, BigDecimal amount, String currency) {
+        if (existing.getAmount().compareTo(amount) == 0 && existing.getCurrency().equals(currency)) {
+            return existing;
+        }
+        throw new OrderConflictException(existing.getOrderId(), existing.getId());
     }
 
     @Transactional(readOnly = true)

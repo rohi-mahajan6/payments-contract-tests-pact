@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.example.payments.domain.DuplicateOrderException;
+import com.example.payments.domain.OrderConflictException;
 import com.example.payments.domain.PaymentNotFoundException;
 import com.example.payments.domain.PaymentValidationException;
 
@@ -34,9 +34,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler(DuplicateOrderException.class)
-    ProblemDetail handleDuplicate(DuplicateOrderException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    /** 409 names the payment that already holds the order, so a client can fetch it. */
+    @ExceptionHandler(OrderConflictException.class)
+    ProblemDetail handleConflict(OrderConflictException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setProperty("orderId", e.getOrderId());
+        problem.setProperty("paymentId", e.getExistingPaymentId());
+        return problem;
     }
 
     @Override

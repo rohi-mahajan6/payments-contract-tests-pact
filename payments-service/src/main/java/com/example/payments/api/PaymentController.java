@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.payments.domain.CreateResult;
 import com.example.payments.domain.Payment;
 import com.example.payments.domain.PaymentService;
 
@@ -25,9 +26,14 @@ public class PaymentController {
         this.service = service;
     }
 
+    /** 201 for a new payment; 200 with the stored payment when the same create is repeated. */
     @PostMapping
     public ResponseEntity<PaymentResponse> create(@Valid @RequestBody CreatePaymentRequest request) {
-        Payment payment = service.create(request.orderId(), request.amount(), request.currency());
+        CreateResult result = service.create(request.orderId(), request.amount(), request.currency());
+        Payment payment = result.payment();
+        if (!result.created()) {
+            return ResponseEntity.ok(PaymentResponse.from(payment));
+        }
         return ResponseEntity
                 .created(URI.create("/payments/" + payment.getId()))
                 .body(PaymentResponse.from(payment));

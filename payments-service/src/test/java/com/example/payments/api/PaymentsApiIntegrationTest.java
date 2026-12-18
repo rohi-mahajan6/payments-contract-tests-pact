@@ -9,7 +9,9 @@ import static org.hamcrest.Matchers.notNullValue;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -154,43 +156,84 @@ class PaymentsApiIntegrationTest {
         assertThat(api().get("/payments/{id}", id).asString()).contains("\"amount\":99999999999999999.99");
     }
 
-    @Test
-    void rejectsSecondPaymentForSameOrderWith409() {
-        create("ORD-DUP", "10.00", "USD");
+    @ParameterizedTest(name = "retry with amount {0} -> 200, same payment")
+    @CsvSource({"10.00", "10", "10.0"})
+    void repeatedIdenticalCreateReturns200WithStoredPayment(String retryAmount) {
+        Response first = api().body(payment("ORD-RETRY", "10.00", "USD")).post("/payments");
+        first.then().statusCode(201);
+        long id = first.jsonPath().getLong("id");
+        String createdAt = first.jsonPath().getString("createdAt");
 
-        api().body(payment("ORD-DUP", "10.00", "USD")).post("/payments").then()
-                .statusCode(409)
-                .body("detail", equalTo("a payment already exists for order ORD-DUP"));
+        Response retry = api().body(payment("ORD-RETRY", retryAmount, "USD")).post("/payments");
 
+        retry.then()
+                .statusCode(200)
+                .contentType(ContentType.JSON)
+                .body("id", equalTo((int) id))
+                .body("orderId", equalTo("ORD-RETRY"))
+                .body("amount", equalTo(new BigDecimal("10.00")))
+                .body("currency", equalTo("USD"))
+                .body("status", equalTo("PENDING"))
+                .body("createdAt", equalTo(createdAt));
+        assertThat(retry.header("Location")).isNull();
         assertThat(rowCount()).isEqualTo(1);
     }
 
+    @ParameterizedTest(name = "same order, {0} {1} -> 409")
+    @CsvSource({
+            "10.01, USD",
+            "10.00, EUR"
+    })
+    void sameOrderWithDifferentAmountOrCurrencyReturns409WithExistingPaymentId(String amount, String currency) {
+        long id = create("ORD-CONFLICT", "10.00", "USD");
+
+        api().body(payment("ORD-CONFLICT", amount, currency)).post("/payments").then()
+                .statusCode(409)
+                .contentType("application/problem+json")
+                .body("paymentId", equalTo((int) id))
+                .body("orderId", equalTo("ORD-CONFLICT"))
+                .body("detail", equalTo("order ORD-CONFLICT already has payment " + id
+                        + " with a different amount or currency"));
+
+        // the stored payment is untouched
+        assertThat(rowCount()).isEqualTo(1);
+        api().get("/payments/{id}", id).then()
+                .body("amount", equalTo(new BigDecimal("10.00")))
+                .body("currency", equalTo("USD"));
+    }
+
     /**
-     * Expected behavior: exactly one create wins (201), every other concurrent create for
-     * the same orderId gets 409, and exactly one row is stored. No 500s, no duplicates.
+     * Expected behavior: 10 identical creates at once store exactly one payment. One request
+     * gets 201, the other nine get 200 with the same id. No 409s, no 500s, no duplicates.
      */
     @Test
-    void concurrentCreatesForSameOrderStoreExactlyOnePayment() throws Exception {
+    void concurrentIdenticalCreatesStoreOnePaymentAndReplayItToTheRest() throws Exception {
         int requests = 10;
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(requests);
         try {
-            List<Future<Integer>> statuses = new ArrayList<>();
+            List<Future<Response>> futures = new ArrayList<>();
             for (int i = 0; i < requests; i++) {
-                statuses.add(pool.submit(() -> {
+                futures.add(pool.submit(() -> {
                     start.await();
-                    return api().body(payment("ORD-RACE", "50.00", "GBP")).post("/payments").statusCode();
+                    return api().body(payment("ORD-RACE", "50.00", "GBP")).post("/payments");
                 }));
             }
             start.countDown();
 
             List<Integer> codes = new ArrayList<>();
-            for (Future<Integer> status : statuses) {
-                codes.add(status.get(30, TimeUnit.SECONDS));
+            Set<Long> ids = new HashSet<>();
+            for (Future<Response> future : futures) {
+                Response response = future.get(30, TimeUnit.SECONDS);
+                codes.add(response.statusCode());
+                if (response.statusCode() < 300) {
+                    ids.add(response.jsonPath().getLong("id"));
+                }
             }
 
-            assertThat(codes).filteredOn(code -> code == 201).hasSize(1);
-            assertThat(codes).filteredOn(code -> code == 409).hasSize(requests - 1);
+            assertThat(codes).as("status codes").filteredOn(code -> code == 201).hasSize(1);
+            assertThat(codes).as("status codes").filteredOn(code -> code == 200).hasSize(requests - 1);
+            assertThat(ids).as("payment ids returned").hasSize(1);
             assertThat(jdbc.queryForObject(
                     "SELECT count(*) FROM payments WHERE order_id = 'ORD-RACE'", Integer.class)).isEqualTo(1);
         } finally {
