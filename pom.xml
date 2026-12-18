@@ -18,6 +18,7 @@
 
     <modules>
         <module>payments-service</module>
+        <module>checkout-service</module>
     </modules>
 
     <properties>
