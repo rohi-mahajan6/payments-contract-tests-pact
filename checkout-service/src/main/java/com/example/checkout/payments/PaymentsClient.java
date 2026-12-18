@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -42,7 +43,7 @@ public class PaymentsClient {
                     })
                     .body(Payment.class);
         } catch (RestClientException e) {
-            throw new PaymentServiceException("create payment failed: " + e.getMessage(), e);
+            throw new PaymentServiceException("create payment failed: " + rootMessage(e), e);
         }
     }
 
@@ -60,8 +61,12 @@ public class PaymentsClient {
                     })
                     .body(Payment.class);
         } catch (RestClientException e) {
-            throw new PaymentServiceException("get payment " + paymentId + " failed: " + e.getMessage(), e);
+            throw new PaymentServiceException("get payment " + paymentId + " failed: " + rootMessage(e), e);
         }
+    }
+
+    private static String rootMessage(Exception e) {
+        return NestedExceptionUtils.getMostSpecificCause(e).getMessage();
     }
 
     private static PaymentServiceException unexpectedStatus(ClientHttpResponse response) throws IOException {
