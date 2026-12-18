@@ -39,6 +39,10 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <groups>${test.groups}</groups>
+                        <systemPropertyVariables>
+                            <!-- stop Pact JVM sending anonymous usage metrics -->
+                            <pact_do_not_track>true</pact_do_not_track>
+                        </systemPropertyVariables>
                     </configuration>
                 </plugin>
             </plugins>
