@@ -34,7 +34,6 @@ services:
         condition: service_healthy
     environment:
       PACT_BROKER_DATABASE_URL: postgres://pact_broker:${BROKER_DB_PASSWORD:-pact_broker}@broker-db/pact_broker
-      PACT_BROKER_BASE_URL: http://localhost:${BROKER_PORT:-9292}
       PACT_BROKER_LOG_LEVEL: INFO
     ports:
       - "${BROKER_PORT:-9292}:9292"
@@ -43,3 +42,12 @@ services:
       interval: 3s
       timeout: 3s
       retries: 40
+
+  # one-off commands only: docker compose run --rm pact-cli broker ...
+  pact-cli:
+    image: pactfoundation/pact-cli:1.5.0.5
+    profiles: ["tools"]
+    environment:
+      PACT_BROKER_BASE_URL: http://pact-broker:9292
+    volumes:
+      - ./checkout-service/target/pacts:/pacts:ro
