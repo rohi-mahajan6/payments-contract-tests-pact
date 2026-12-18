@@ -14,6 +14,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+# explicit bash runs steps with -eo pipefail, so "cmd | tee file" still fails when cmd fails
+defaults:
+  run:
+    shell: bash
+
 env:
   MVN: ./mvnw -B -ntp
 
@@ -34,6 +39,13 @@ jobs:
       # default test.groups excludes the pact and integration tags
       - name: Build and run unit tests
         run: $MVN verify
+
+      # always(): the summary shows on failed runs too; it fails the job if 0 tests ran
+      - name: Test summary
+        if: ${{ always() }}
+        run: >-
+          python3 scripts/test-summary.py --title "1. Build and unit tests"
+          --suite "unit tests (all modules)=*/target/surefire-reports/TEST-*.xml"
 
       - name: Upload unit test reports
         if: ${{ !cancelled() }}
@@ -59,6 +71,12 @@ jobs:
 
       - name: payments-service against real Postgres
         run: $MVN -pl payments-service test -Dtest.groups=integration
+
+      - name: Test summary
+        if: ${{ always() }}
+        run: >-
+          python3 scripts/test-summary.py --title "Integration tests (Testcontainers)"
+          --suite "payments-service integration tests=payments-service/target/surefire-reports/TEST-*.xml"
 
       - name: Upload integration test reports
         if: ${{ !cancelled() }}
@@ -118,6 +136,16 @@ jobs:
           docker compose run --rm pact-cli broker can-i-deploy
           --pacticipant payments-service --version "$VERSION"
           --pacticipant checkout-service --branch "$BRANCH"
+          | tee can-i-deploy.txt
+
+      - name: Test summary
+        if: ${{ always() }}
+        run: >-
+          python3 scripts/test-summary.py --title "2-4. Contract tests and can-i-deploy"
+          --suite "2. consumer pact tests (checkout-service)=checkout-service/target/surefire-reports/TEST-*.xml"
+          --suite "3. provider verification (payments-service)=payments-service/target/surefire-reports/TEST-*.xml"
+          --interactions "3. provider verification (payments-service)"
+          --can-i-deploy can-i-deploy.txt
 
       - name: Pact Broker logs
         if: ${{ failure() }}
@@ -132,4 +160,5 @@ jobs:
             checkout-service/target/surefire-reports/
             checkout-service/target/pacts/
             payments-service/target/surefire-reports/
+            can-i-deploy.txt
           if-no-files-found: warn

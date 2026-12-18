@@ -39,6 +39,11 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <groups>${test.groups}</groups>
+                        <!-- report JUnit 5 display names as test case names, so each pact
+                             interaction is named in the XML reports (used by scripts/test-summary.py) -->
+                        <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+                            <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+                        </statelessTestsetReporter>
                         <systemPropertyVariables>
                             <!-- stop Pact JVM sending anonymous usage metrics -->
                             <pact_do_not_track>true</pact_do_not_track>

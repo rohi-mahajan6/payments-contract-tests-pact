@@ -17,3 +17,7 @@ target/
 **/target/pacts/
 
 .DS_Store
+
+# written by the CI can-i-deploy step
+can-i-deploy.txt
+__pycache__/
