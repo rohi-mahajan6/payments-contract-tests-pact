@@ -52,8 +52,10 @@ def parse_suite(spec):
 
 
 def can_i_deploy_answer(path):
-    if not os.path.exists(path):
-        return "did not run"
+    """yes / no from the can-i-deploy output. A missing file means the step never ran
+    (an earlier step failed); that is reported, and on its own does not fail the summary."""
+    if not os.path.isfile(path):
+        return "not run"
     with open(path, encoding="utf-8", errors="replace") as f:
         text = ANSI.sub("", f.read())
     if "Computer says yes" in text:
