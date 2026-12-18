@@ -8,6 +8,6 @@ import jakarta.validation.constraints.Size;
 
 public record CreatePaymentRequest(
         @NotBlank @Size(max = 64) String orderId,
-        @NotNull BigDecimal amount,
+        @NotNull BigDecimal value,
         @NotBlank String currency) {
 }

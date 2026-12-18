@@ -9,7 +9,7 @@ import com.example.payments.domain.PaymentStatus;
 public record PaymentResponse(
         Long id,
         String orderId,
-        BigDecimal amount,
+        BigDecimal value,
         String currency,
         PaymentStatus status,
         Instant createdAt) {
