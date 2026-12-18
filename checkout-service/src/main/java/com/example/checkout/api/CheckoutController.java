@@ -31,11 +31,13 @@ import com.example.checkout.payments.PaymentsClient;
 @RequestMapping("/checkout")
 public class CheckoutController {
 
-    public record CheckoutRequest(@NotBlank String orderId, @NotNull BigDecimal amount, @NotBlank String currency) {
+    public record CheckoutRequest(
+            @NotBlank String orderId, @NotNull BigDecimal amount, @NotBlank String currency, String note) {
     }
 
     public record CheckoutResult(
-            String orderId, Long paymentId, BigDecimal amount, String currency, PaymentStatus paymentStatus) {
+            String orderId, Long paymentId, BigDecimal amount, String currency, PaymentStatus paymentStatus,
+            String note) {
     }
 
     private final PaymentsClient paymentsClient;
@@ -48,7 +50,7 @@ public class CheckoutController {
     @PostMapping
     public ResponseEntity<CheckoutResult> checkout(@Valid @RequestBody CheckoutRequest request) {
         CreatePaymentResult result = paymentsClient.createPayment(
-                new CreatePaymentRequest(request.orderId(), request.amount(), request.currency()));
+                new CreatePaymentRequest(request.orderId(), request.amount(), request.currency(), request.note()));
         return ResponseEntity
                 .status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(toResult(request.orderId(), result.payment()));
@@ -60,7 +62,8 @@ public class CheckoutController {
     }
 
     private static CheckoutResult toResult(String orderId, Payment payment) {
-        return new CheckoutResult(orderId, payment.id(), payment.amount(), payment.currency(), payment.status());
+        return new CheckoutResult(orderId, payment.id(), payment.amount(), payment.currency(), payment.status(),
+                payment.note());
     }
 
     @ExceptionHandler(PaymentRejectedException.class)

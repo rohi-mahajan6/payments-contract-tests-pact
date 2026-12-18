@@ -36,15 +36,20 @@ public class Payment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column
+    private String note;
+
     protected Payment() {
     }
 
-    public Payment(String orderId, BigDecimal amount, String currency, PaymentStatus status, Instant createdAt) {
+    public Payment(String orderId, BigDecimal amount, String currency, PaymentStatus status, Instant createdAt,
+            String note) {
         this.orderId = orderId;
         this.amount = amount;
         this.currency = currency;
         this.status = status;
         this.createdAt = createdAt;
+        this.note = note;
     }
 
     public Long getId() {
@@ -69,5 +74,9 @@ public class Payment {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getNote() {
+        return note;
     }
 }

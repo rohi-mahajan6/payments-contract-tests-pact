@@ -29,7 +29,7 @@ public class PaymentController {
     /** 201 for a new payment; 200 with the stored payment when the same create is repeated. */
     @PostMapping
     public ResponseEntity<PaymentResponse> create(@Valid @RequestBody CreatePaymentRequest request) {
-        CreateResult result = service.create(request.orderId(), request.amount(), request.currency());
+        CreateResult result = service.create(request.orderId(), request.amount(), request.currency(), request.note());
         Payment payment = result.payment();
         if (!result.created()) {
             return ResponseEntity.ok(PaymentResponse.from(payment));

@@ -12,7 +12,8 @@ public record PaymentResponse(
         BigDecimal amount,
         String currency,
         PaymentStatus status,
-        Instant createdAt) {
+        Instant createdAt,
+        String note) {
 
     static PaymentResponse from(Payment payment) {
         return new PaymentResponse(
@@ -21,6 +22,7 @@ public record PaymentResponse(
                 payment.getAmount(),
                 payment.getCurrency(),
                 payment.getStatus(),
-                payment.getCreatedAt());
+                payment.getCreatedAt(),
+                payment.getNote());
     }
 }

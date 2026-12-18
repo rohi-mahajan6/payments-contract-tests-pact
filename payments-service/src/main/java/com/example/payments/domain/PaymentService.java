@@ -36,10 +36,12 @@ public class PaymentService {
      *       payment, {@code created = false}, and store nothing.</li>
      *   <li>Same orderId, different amount or currency: {@link OrderConflictException}.</li>
      * </ul>
+     * The optional note is not part of a payment's identity: a retry with another note
+     * still counts as the same request and returns the stored payment unchanged.
      * Concurrent creates for one order race on the unique index; the losers read the
      * winner's row and get the same answer as a later retry would.
      */
-    public CreateResult create(String orderId, BigDecimal amount, String currency) {
+    public CreateResult create(String orderId, BigDecimal amount, String currency, String note) {
         validate(amount, currency);
         BigDecimal scaledAmount = amount.setScale(2);
 
@@ -53,7 +55,8 @@ public class PaymentService {
                 scaledAmount,
                 currency,
                 PaymentStatus.PENDING,
-                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
+                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS),
+                note);
         try {
             return new CreateResult(repository.saveAndFlush(payment), true);
         } catch (DataIntegrityViolationException e) {
