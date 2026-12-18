@@ -1,0 +1,45 @@
+name: payments-contract-tests-pact
+
+services:
+  payments-db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_DB: ${PAYMENTS_DB_NAME:-payments}
+      POSTGRES_USER: ${PAYMENTS_DB_USER:-payments}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments}
+    ports:
+      - "${PAYMENTS_DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  broker-db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_DB: pact_broker
+      POSTGRES_USER: pact_broker
+      POSTGRES_PASSWORD: ${BROKER_DB_PASSWORD:-pact_broker}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  pact-broker:
+    image: pactfoundation/pact-broker:3.2.0-pactbroker2.124.0
+    depends_on:
+      broker-db:
+        condition: service_healthy
+    environment:
+      PACT_BROKER_DATABASE_URL: postgres://pact_broker:${BROKER_DB_PASSWORD:-pact_broker}@broker-db/pact_broker
+      PACT_BROKER_BASE_URL: http://localhost:${BROKER_PORT:-9292}
+      PACT_BROKER_LOG_LEVEL: INFO
+    ports:
+      - "${BROKER_PORT:-9292}:9292"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9292/diagnostic/status/heartbeat"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
