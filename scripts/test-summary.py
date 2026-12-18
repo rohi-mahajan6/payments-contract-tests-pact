@@ -90,8 +90,8 @@ def main():
             match = PACT_CASE.search(name)
             if match:
                 consumer, provider, description = match.groups()
-                mark = {"passed": "✅", "failed": "❌"}.get(outcome, "⏭️")
-                lines.append(f"- {mark} {consumer} → {provider}: {description}")
+                mark = {"passed": "PASS", "failed": "FAIL"}.get(outcome, "SKIPPED")
+                lines.append(f"- {mark} {consumer} -> {provider}: {description}")
                 listed += 1
         if listed == 0:
             lines.append("- none found in the reports")
@@ -102,7 +102,7 @@ def main():
 
     empty = [s["label"] for s in suites if s["tests"] == 0]
     if empty:
-        lines += ["", f"❌ **0 tests ran in: {', '.join(empty)}.** Treated as a failure."]
+        lines += ["", f"FAIL **0 tests ran in: {', '.join(empty)}.** Treated as a failure."]
 
     report = "\n".join(lines) + "\n"
     print(report)

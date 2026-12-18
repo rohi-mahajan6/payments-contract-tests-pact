@@ -138,6 +138,4 @@ Tests are split by JUnit tag. `./mvnw verify` runs unit tests only. `-Dtest.grou
   provider supports it.
 - A broker webhook that runs provider verification when a consumer publishes a changed pact.
 
-## License
-
-MIT. See LICENSE.
+## License — MIT. See LICENSE.
