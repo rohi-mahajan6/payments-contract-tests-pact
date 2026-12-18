@@ -113,9 +113,11 @@ class PaymentsClientPactTest {
     @Test
     @PactTestFor(pactMethod = "createPayment")
     void createsPaymentAndReadsBackAmountCurrencyAndStatus(MockServer mockServer) {
-        Payment payment = clientFor(mockServer)
+        CreatePaymentResult result = clientFor(mockServer)
                 .createPayment(new CreatePaymentRequest("ORD-1001", new BigDecimal("10.10"), "USD"));
+        Payment payment = result.payment();
 
+        assertThat(result.created()).isTrue();
         assertThat(payment.id()).isEqualTo(1001L);
         assertThat(payment.amount()).isEqualByComparingTo("10.10");
         assertThat(payment.currency()).isEqualTo("USD");

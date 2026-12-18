@@ -8,6 +8,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -27,21 +28,34 @@ public class PaymentsClient {
         this.restClient = builder.baseUrl(baseUrl).build();
     }
 
-    public Payment createPayment(CreatePaymentRequest request) {
+    /** 201 and 200 are both success: 200 means payments-service replayed an identical earlier create. */
+    public CreatePaymentResult createPayment(CreatePaymentRequest request) {
         try {
-            return restClient.post()
+            ResponseEntity<Payment> response = restClient.post()
                     .uri("/payments")
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
                     .onStatus(status -> status.isSameCodeAs(HttpStatus.UNPROCESSABLE_ENTITY), (req, res) -> {
-                        throw new PaymentRejectedException(readDetail(res));
+                        throw new PaymentRejectedException(readProblem(res).detail());
+                    })
+                    .onStatus(status -> status.isSameCodeAs(HttpStatus.CONFLICT), (req, res) -> {
+                        Problem problem = readProblem(res);
+                        throw new PaymentConflictException(request.orderId(), problem.paymentId(), problem.detail());
                     })
                     .onStatus(HttpStatusCode::isError, (req, res) -> {
                         throw unexpectedStatus(res);
                     })
-                    .body(Payment.class);
+                    .toEntity(Payment.class);
+            if (response.getStatusCode().isSameCodeAs(HttpStatus.CREATED)) {
+                return new CreatePaymentResult(response.getBody(), true);
+            }
+            if (response.getStatusCode().isSameCodeAs(HttpStatus.OK)) {
+                return new CreatePaymentResult(response.getBody(), false);
+            }
+            throw new PaymentServiceException(
+                    "payments-service returned " + response.getStatusCode().value() + " to a create");
         } catch (RestClientException e) {
             throw new PaymentServiceException("create payment failed: " + rootMessage(e), e);
         }
@@ -71,19 +85,30 @@ public class PaymentsClient {
 
     private static PaymentServiceException unexpectedStatus(ClientHttpResponse response) throws IOException {
         return new PaymentServiceException(
-                "payments-service returned " + response.getStatusCode().value() + ": " + readDetail(response));
+                "payments-service returned " + response.getStatusCode().value() + ": " + readProblem(response).detail());
     }
 
-    /** Reads "detail" from a problem+json body; falls back to the status text if the body is not that. */
-    private static String readDetail(ClientHttpResponse response) throws IOException {
+    private record Problem(String detail, Long paymentId) {
+    }
+
+    /**
+     * Reads "detail" and "paymentId" from a problem+json body. If the body is not that,
+     * detail falls back to the status text and paymentId is null.
+     */
+    private static Problem readProblem(ClientHttpResponse response) throws IOException {
+        String detail = response.getStatusText();
+        Long paymentId = null;
         try (InputStream body = response.getBody()) {
             JsonNode node = ERROR_READER.readTree(body);
             if (node != null && node.hasNonNull("detail")) {
-                return node.get("detail").asText();
+                detail = node.get("detail").asText();
+            }
+            if (node != null && node.path("paymentId").canConvertToLong()) {
+                paymentId = node.get("paymentId").asLong();
             }
         } catch (IOException e) {
-            // not JSON; use the status text below
+            // not JSON; keep the status text
         }
-        return response.getStatusText();
+        return new Problem(detail, paymentId);
     }
 }

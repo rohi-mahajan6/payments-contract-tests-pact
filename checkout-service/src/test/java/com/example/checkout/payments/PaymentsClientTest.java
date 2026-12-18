@@ -25,6 +25,7 @@ class PaymentsClientTest {
 
     private static final String BASE_URL = "http://payments.test";
     private static final MediaType PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON;
+    private static final String PAYMENT_5 = "{\"id\":5,\"amount\":1.00,\"currency\":\"USD\",\"status\":\"PENDING\"}";
 
     private MockRestServiceServer server;
     private PaymentsClient client;
@@ -93,15 +94,58 @@ class PaymentsClientTest {
     }
 
     @Test
-    void treatsConflictOnCreateAsUnexpected() {
+    void createdIsReportedAsNewPayment() {
+        server.expect(requestTo(BASE_URL + "/payments"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(PAYMENT_5));
+
+        CreatePaymentResult result = client.createPayment(request(BigDecimal.ONE));
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.payment()).isEqualTo(new Payment(5L, new BigDecimal("1.00"), "USD", PaymentStatus.PENDING));
+    }
+
+    @Test
+    void okOnCreateIsAReplayOfTheStoredPayment() {
+        server.expect(requestTo(BASE_URL + "/payments"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(PAYMENT_5, MediaType.APPLICATION_JSON));
+
+        CreatePaymentResult result = client.createPayment(request(BigDecimal.ONE));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.payment().id()).isEqualTo(5L);
+    }
+
+    @Test
+    void mapsConflictOnCreateToPaymentConflictWithExistingPaymentId() {
         server.expect(requestTo(BASE_URL + "/payments"))
                 .andRespond(withStatus(HttpStatus.CONFLICT)
                         .contentType(PROBLEM_JSON)
-                        .body("{\"detail\":\"a payment already exists for order ORD-1\"}"));
+                        .body("""
+                                {"status":409,"detail":"order ORD-1 already has payment 5 with a different amount or currency",
+                                 "orderId":"ORD-1","paymentId":5}
+                                """));
 
-        assertThatThrownBy(() -> client.createPayment(request(BigDecimal.ONE)))
-                .isInstanceOf(PaymentServiceException.class)
-                .hasMessage("payments-service returned 409: a payment already exists for order ORD-1");
+        assertThatThrownBy(() -> client.createPayment(request(BigDecimal.TEN)))
+                .isInstanceOfSatisfying(PaymentConflictException.class, e -> {
+                    assertThat(e.getOrderId()).isEqualTo("ORD-1");
+                    assertThat(e.getExistingPaymentId()).isEqualTo(5L);
+                    assertThat(e.getMessage())
+                            .isEqualTo("order ORD-1 already has payment 5 with a different amount or currency");
+                });
+    }
+
+    @Test
+    void conflictWithoutProblemBodyStillMapsToPaymentConflict() {
+        server.expect(requestTo(BASE_URL + "/payments"))
+                .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.TEXT_PLAIN).body("conflict"));
+
+        assertThatThrownBy(() -> client.createPayment(request(BigDecimal.TEN)))
+                .isInstanceOfSatisfying(PaymentConflictException.class,
+                        e -> assertThat(e.getExistingPaymentId()).isNull());
     }
 
     @Test
