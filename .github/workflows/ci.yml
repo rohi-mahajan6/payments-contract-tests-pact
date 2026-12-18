@@ -1,0 +1,135 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or PR cancels the run in progress
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MVN: ./mvnw -B -ntp
+
+jobs:
+  build:
+    name: "1. Build and unit tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      # default test.groups excludes the pact and integration tags
+      - name: Build and run unit tests
+        run: $MVN verify
+
+      - name: Upload unit test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: "*/target/surefire-reports/"
+          if-no-files-found: warn
+
+  integration:
+    name: "Integration tests (Testcontainers)"
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: payments-service against real Postgres
+        run: $MVN -pl payments-service test -Dtest.groups=integration
+
+      - name: Upload integration test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-reports
+          path: payments-service/target/surefire-reports/
+          if-no-files-found: warn
+
+  # Stages 2-4 share one job because they share one Pact Broker. The broker runs from
+  # docker compose on the runner, starts empty and disappears when the job ends.
+  contract:
+    name: "2-4. Contract tests and can-i-deploy"
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BROKER_URL: http://localhost:9292
+      # on a PR, version by the PR's head commit, not the temporary merge commit
+      VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Start Pact Broker
+        run: docker compose up -d --wait pact-broker
+
+      - name: "2. Consumer pact tests (checkout-service)"
+        run: $MVN -pl checkout-service test -Dtest.groups=pact
+
+      - name: "2. Publish pact to the broker"
+        id: publish
+        run: >-
+          docker compose run --rm pact-cli broker publish /pacts
+          --consumer-app-version "$VERSION" --branch "$BRANCH"
+
+      - name: "3. Provider verification (payments-service)"
+        run: >-
+          $MVN -pl payments-service test -Dtest.groups=pact
+          -Dpactbroker.url="$BROKER_URL"
+          -Dpact.provider.version="$VERSION"
+          -Dpact.provider.branch="$BRANCH"
+          -Dpactbroker.providerBranch="$BRANCH"
+          -Dpact.verifier.publishResults=true
+
+      # Runs even when verification failed, so the log shows the broker's answer too.
+      # Checks against checkout-service's pact on the same branch; see README, Design decisions.
+      - name: "4. can-i-deploy payments-service"
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: >-
+          docker compose run --rm pact-cli broker can-i-deploy
+          --pacticipant payments-service --version "$VERSION"
+          --pacticipant checkout-service --branch "$BRANCH"
+
+      - name: Pact Broker logs
+        if: ${{ failure() }}
+        run: docker compose logs pact-broker
+
+      - name: Upload contract test reports and pact file
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: contract-test-reports
+          path: |
+            checkout-service/target/surefire-reports/
+            checkout-service/target/pacts/
+            payments-service/target/surefire-reports/
+          if-no-files-found: warn
