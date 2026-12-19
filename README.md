@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
-  <img src="docs/readme/banner-light.svg" alt="payments-contract-tests-pact. Two Spring Boot services and consumer-driven contract tests with Pact and a Pact Broker." width="100%">
+  <img src="docs/readme/banner-light.svg" alt="payments-contract-tests-pact. Pact contract tests that block a breaking change to the payments API before deploy" width="100%">
 </picture>
 
 [![Top language](https://img.shields.io/github/languages/top/rohi-mahajan6/payments-contract-tests-pact)](https://github.com/rohi-mahajan6/payments-contract-tests-pact)
