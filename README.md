@@ -1,8 +1,36 @@
 # payments-contract-tests-pact
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
+  <img src="docs/readme/banner-light.svg" alt="payments-contract-tests-pact. Two Spring Boot services and consumer-driven contract tests with Pact and a Pact Broker." width="100%">
+</picture>
+
+[![Top language](https://img.shields.io/github/languages/top/rohi-mahajan6/payments-contract-tests-pact)](https://github.com/rohi-mahajan6/payments-contract-tests-pact)
+[![Pact](https://img.shields.io/badge/Pact-contract%20tests-2D6CDF)](https://docs.pact.io)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Testcontainers](https://img.shields.io/badge/Testcontainers-291A3F?logo=testcontainers&logoColor=white)](https://testcontainers.com)
+[![License: MIT](https://img.shields.io/github/license/rohi-mahajan6/payments-contract-tests-pact)](LICENSE)
+
+![Pact Broker matrix for checkout-service and payments-service](docs/readme/pact-matrix.png)
+
+The Pact Broker matrix at http://localhost:9292 after the local run in [Quick start](#quick-start) on 2026-12-19: the pact from `main` (`87cc44b`) verified by payments-service `87cc44b`. Older rows are from earlier local runs against the same broker.
+
 Two Spring Boot services, `checkout-service` (consumer) and `payments-service` (provider, Postgres).
 Consumer-driven contract tests with Pact and a Pact Broker block a breaking change to the payments API
 before it can be deployed. Four branches with planted changes show what CI blocks and what it lets through.
+
+## Contents
+
+- [Results](#results)
+- [Quick start](#quick-start)
+- [Run it locally](#run-it-locally)
+- [Architecture](#architecture)
+- [Why consumer-driven contracts and not only OpenAPI schema validation](#why-consumer-driven-contracts-and-not-only-openapi-schema-validation)
+- [Design decisions](#design-decisions)
+- [Test inventory](#test-inventory)
+- [What I'd add next](#what-id-add-next)
+- [License](#license--mit-see-license)
 
 ## Results
 
@@ -26,6 +54,32 @@ Notes on the planted runs:
   `detail` string, so it passes. See the design decision on 422 reasons below.
 - In the same run, 1 of 18 integration tests passed. *Inference:* it is `returns404ForUnknownId`, the only test
   that never reads or sends `amount`. A local run of the branch shows the same result.
+
+![GitHub Actions page of the green CI run on main](docs/readme/ci-run-main.png)
+
+The public page of [run 50262914557](https://github.com/rohi-mahajan6/payments-contract-tests-pact/actions/runs/50262914557) on `main`, commit `87cc44b`: all three jobs green.
+
+![GitHub Actions page of the blocked CI run on planted/rename-amount-field](docs/readme/ci-run-planted.png)
+
+The public page of [run 50260154664](https://github.com/rohi-mahajan6/payments-contract-tests-pact/actions/runs/50260154664) on `planted/rename-amount-field`, commit `60c974d`: blocked, as intended.
+
+## Quick start
+
+The command from [Run it locally](#run-it-locally), with the output I got on a local run (Java 17, Docker running).
+
+1. Unit tests, integration tests, then the contract flow against a local broker.
+
+   ```sh
+   ./mvnw -B verify && ./mvnw -B -pl payments-service test -Dtest.groups=integration && ./scripts/contract-check.sh
+   ```
+
+   The unit tests report `Tests run: 15`, the integration tests `Tests run: 18`, the consumer pact tests and the provider verification `Tests run: 6` each, all with 0 failures, and can-i-deploy ends with `Computer says yes \o/`. About 80 seconds here, with the images already pulled.
+
+2. Stop the broker.
+
+   ```sh
+   docker compose down
+   ```
 
 ## Run it locally
 
